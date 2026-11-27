@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import logging
 
 CURRENT_FILE = Path(__file__).resolve()
 BASE_DIR = CURRENT_FILE.parent.parent
@@ -13,6 +14,7 @@ class AppSettings:
 
         self._load_from_json()
         self._ensure_logs_dir_exists()
+        self.logging_level = logging.INFO
 
     def _load_from_json(self) -> None:
         if not CONFIG_FILE_PATH.exists():
@@ -27,6 +29,10 @@ class AppSettings:
 
                 log_relative_path = data.get("LOGGING", {}).get("RELATIVE_PATH", "logs/fitness_club.log")
                 self.log_file_path = BASE_DIR / log_relative_path
+
+                self.database_echo = data.get("DATABASE", {}).get("ECHO", False)
+                logging_level_name = data.get("LOGGING", {}).get("LEVEL", "INFO")
+                self.logging_level = getattr(logging, logging_level_name, logging.INFO)
 
         except Exception as e:
             raise RuntimeError(f"Critical error while processing config file: {e}")

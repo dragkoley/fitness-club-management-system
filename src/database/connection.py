@@ -18,7 +18,7 @@ class DatabaseConnection:
 
         self.engine = create_engine(
             settings.database_url,
-            echo=True,
+            echo=settings.database_echo,
             connect_args={"check_same_thread": False},
         )
         self.SessionFactory = sessionmaker(bind=self.engine)

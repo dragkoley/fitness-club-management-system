@@ -1,8 +1,10 @@
 {
   "DATABASE": {
-    "RELATIVE_PATH": "fitness_club.db"
+    "RELATIVE_PATH": "fitness_club.db",
+    "ECHO": false
   },
   "LOGGING": {
-    "RELATIVE_PATH": "logs/fitness_club.log"
+    "RELATIVE_PATH": "logs/fitness_club.log",
+    "LEVEL": "INFO"
   }
 }

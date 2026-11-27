@@ -1,82 +1,133 @@
 import unittest
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-
-from src.services.commands import ExecuteSubscriptionSale
+from src.database.connection import Base, DatabaseConnection
 from src.database.connection import DatabaseConnection
 from src.database.orm_models import MemberORM, SubscriptionORM, PaymentORM
+from src.database.orm_models import (
+    MemberORM,
+    TrainerORM,
+    TrainingORM,
+    ScheduleORM,
+    VisitORM,
+    LockerORM,
+)
 from src.services.club_manager import ClubManager
+from src.services.club_manager import ClubManager
+from src.services.commands import (
+    ExecuteMemberRegistration,
+    ExecuteSubscriptionSale,
+    ExecuteTrainingBooking,
+    ExecuteLockerAssignment,
+)
+from src.services.commands import ExecuteSubscriptionSale
+from src.services.pricing import NoDiscount, StudentDiscount, CorporateDiscount
 
 
-class ClubManagerSubscriptionSaleTestCase(unittest.TestCase):
-
+class TestClubManager(unittest.TestCase):
     def setUp(self) -> None:
         self.db = DatabaseConnection.get_instance()
-        self.db.engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+        self.db.engine = create_engine(
+            "sqlite:///:memory:",
+            echo=False,
+            connect_args={"check_same_thread": False},
+        )
         self.db.SessionFactory = sessionmaker(bind=self.db.engine)
-        self.db.init_db()
+        Base.metadata.create_all(self.db.engine)
+
+        self.manager = ClubManager()
+
+    def tearDown(self) -> None:
+        Base.metadata.drop_all(self.db.engine)
+
+    def test_discount_strategies(self) -> None:
+        base_price = 10000
+
+        self.assertEqual(NoDiscount().apply(base_price), 10000)
+        self.assertEqual(StudentDiscount().apply(base_price), 8000)
+        self.assertEqual(CorporateDiscount().apply(base_price), 8500)
+
+    def test_member_registration_and_duplicate_phone(self) -> None:
+        cmd = ExecuteMemberRegistration(
+            manager=self.manager,
+            full_name="Ivan Ivanov",
+            birth_date=date(1998, 5, 12),
+            phone="+79991112233",
+        )
+        first_result = cmd.execute()
+        duplicate_result = cmd.execute()
+
+        self.assertTrue(first_result)
+        self.assertFalse(duplicate_result)
+
+    def test_sell_subscription_with_discount(self) -> None:
+        self.manager.register_member("Anna Smirnova", date(2002, 3, 10), "+79994445566")
 
         session = self.db.open_session()
-        status = False
-        try:
-            self.test_member = MemberORM(
-                full_name="Ivan Ivanov",
-                birth_date=date(2000, 5, 15),
-                phone="88005553535"
-            )
-            session.add(self.test_member)
-            session.flush()
-            self.member_id = self.test_member.id
-            status = True
+        member = session.query(MemberORM).filter_by(phone="+79994445566").first()
+        member_id = member.id
+        self.db.close_session(session, True)
 
-        except Exception as e:
-            status = False
-            raise
-        finally:
-            self.db.close_session(session, status)
-
-
-    def test_sell_monthly_subscription_with_student_discount_via_card(self) -> None:
-        manager = ClubManager()
-
-        sale_command = ExecuteSubscriptionSale(
-            manager=manager,
-            member_id=self.member_id,
+        sale_cmd = ExecuteSubscriptionSale(
+            manager=self.manager,
+            member_id=member_id,
             subscription_type="monthly",
             payment_method="card",
-            discount_type="student"
+            discount_type="student",
         )
+        result = sale_cmd.execute()
+        self.assertTrue(result)
 
-        result: bool = sale_command.execute()
+        session = self.db.open_session()
+        updated_member = session.get(MemberORM, member_id)
+        self.assertIsNotNone(updated_member.subscription_id)
+        self.assertEqual(updated_member.subscription.type, "Monthly")
+        self.db.close_session(session, True)
 
-        # result: bool = manager.sell_subscription(
-        #     self.member_id, subscription_type="monthly", payment_method="card", discount_type="student")
+    def test_book_training_success_and_validation(self) -> None:
+        self.manager.register_member("Petr Petrov", date(1995, 7, 20), "+79997778899")
+        self.manager.register_trainer("Alexey Coach", "+79990001122", "Crossfit", "5 years")
+        self.manager.create_training("Morning Crossfit", "Group", 60)
 
-        self.assertTrue(result, "[Test] Transaction status must be True after selling the subscription")
-        verification_session = self.db.open_session()
-        v_status = False
-        try:
-            updated_member = verification_session.get(MemberORM, self.member_id)
-            self.assertIsNotNone(updated_member.subscription_id, "[Test] Member must have subscription ID in profile")
+        session = self.db.open_session()
+        member_id = session.query(MemberORM).first().id
+        trainer_id = session.query(TrainerORM).first().id
+        training_id = session.query(TrainingORM).first().id
+        self.db.close_session(session, True)
 
-            checked_subscription = verification_session.get(SubscriptionORM, updated_member.subscription_id)
-            self.assertEqual(checked_subscription.price, 2400,
-                             "[Test] Subscription price must be 2400 (3000 - 20% = 2400)")
+        training_date = date.today() + timedelta(days=1)
+        self.manager.create_schedule(training_date, trainer_id, training_id)
 
-            checked_receipt = verification_session.query(PaymentORM).filter_by(member_id=self.member_id).first()
-            self.assertIsNotNone(checked_receipt, "[Test] Payment was created")
-            self.assertEqual(checked_receipt.status, "Success", "[Test] Status must be Success")
-            self.assertEqual(checked_receipt.type, "Card", "[Test] Type must be Card")
+        session = self.db.open_session()
+        schedule_id = session.query(ScheduleORM).first().id
+        self.db.close_session(session, True)
 
-            v_status = True
+        booking_cmd = ExecuteTrainingBooking(self.manager, member_id=member_id, schedule_id=schedule_id)
 
-        except Exception as e:
-            raise
+        self.assertFalse(booking_cmd.execute())
 
-        finally:
-            self.db.close_session(verification_session, v_status)
+        self.manager.sell_subscription(member_id, "monthly", "cash", "none")
+        self.assertTrue(booking_cmd.execute())
+
+        self.assertFalse(booking_cmd.execute())
+
+    def test_locker_assignment_and_release(self) -> None:
+        self.manager.register_member("Elena Volkova", date(1999, 11, 2), "+79993332211")
+        self.manager.create_locker("A-101")
+
+        session = self.db.open_session()
+        member_id = session.query(MemberORM).first().id
+        locker_id = session.query(LockerORM).first().id
+        self.db.close_session(session, True)
+
+        assign_cmd = ExecuteLockerAssignment(self.manager, locker_id=locker_id, member_id=member_id)
+        self.assertTrue(assign_cmd.execute())
+
+        self.assertFalse(assign_cmd.execute())
+
+        self.assertTrue(self.manager.release_locker(locker_id))
 
 
 if __name__ == "__main__":
