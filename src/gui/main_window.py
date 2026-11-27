@@ -125,7 +125,7 @@ class FitnessClubMainWindow(QMainWindow):
         self.load_members_from_db()
 
     def on_check_subscription_button_click(self) -> None:
-        command = ExecuteSubscriptionAudit(manager=self._manager)
+        command = ExecuteSubscriptionAudit(manager=self._manager, parent_widget=self)
         command.execute()
 
     def on_refresh_members_tab_button_click(self) -> None:
@@ -142,7 +142,7 @@ class FitnessClubMainWindow(QMainWindow):
         member_name = self.member_table.item(current_row, 1).text()
         sub_type = self.member_table.item(current_row, 4).text()
 
-        if sub_type == "No Subscription" or "":
+        if sub_type == "No subscription" or "":
             QMessageBox.warning(self, "Warning", "Member doesn't have a subscription.")
             return
 

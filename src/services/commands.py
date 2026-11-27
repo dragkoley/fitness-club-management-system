@@ -331,13 +331,14 @@ class ExecuteLockerDeletion(Command):
 
 
 class ExecuteSubscriptionAudit(Command):
-    def __init__(self, manager: ClubManager) -> None:
+    def __init__(self, manager: ClubManager, parent_widget=None) -> None:
         self._manager = manager
         self._logger = AppLogger.get_instance()
+        self._parent_widget = parent_widget
 
     def execute(self) -> bool:
         self._logger.log_info("[Command] Initializing subscriptions audit.")
-        result = self._manager.run_subscription_expiration_check()
+        result = self._manager.run_subscription_expiration_check(self._parent_widget)
         return isinstance(result, list)
 
 

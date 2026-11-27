@@ -95,7 +95,7 @@ class ScheduleORM(Base):
     __tablename__ = "schedule"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, init=False)
-    date: Mapped[Date] = mapped_column(Date, nullable=False)
+    date: Mapped[date] = mapped_column(Date, nullable=False)
 
     trainer_id: Mapped[int] = mapped_column(Integer, ForeignKey("trainers.id", ondelete="CASCADE"), nullable=False)
     training_id: Mapped[int] = mapped_column(Integer, ForeignKey("trainings.id", ondelete="CASCADE"), nullable=False)
@@ -108,7 +108,7 @@ class VisitORM(Base):
     __tablename__ = "visits"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, init=False)
-    date: Mapped[Date] = mapped_column(Date, nullable=False)
+    date: Mapped[date] = mapped_column(Date, nullable=False)
 
     training_id: Mapped[int] = mapped_column(Integer, ForeignKey("trainings.id", ondelete="CASCADE"), nullable=False)
     member_id: Mapped[int] = mapped_column(Integer, ForeignKey("members.id", ondelete="CASCADE"), nullable=False)

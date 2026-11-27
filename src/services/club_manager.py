@@ -9,7 +9,7 @@ from src.database.orm_models import MemberORM, TrainerORM, TrainingORM, Schedule
 from src.database.orm_models import ReviewORM
 from src.services.factories import MonthlySubscriptionIssuer, YearSubscriptionIssuer, \
     CardPaymentReceipt, CashPaymentReceipt
-from src.services.notifications import SubscriptionNotification, TerminalNotificationObserver
+from src.services.notifications import SubscriptionNotification, TerminalNotificationObserver, GuiNotificationObserver
 from src.services.payment import CashPayment, CardPayment
 from src.services.pricing import NoDiscount, StudentDiscount, CorporateDiscount
 from src.utils.decorators import monitor_action
@@ -656,10 +656,12 @@ class ClubManager:
             self._db.close_session(session, status)
         return status
 
-    def run_subscription_expiration_check(self) -> list:
+    def run_subscription_expiration_check(self, parent_widget=None) -> list | None:
         alert_system = SubscriptionNotification(self._db)
         terminal_observer = TerminalNotificationObserver()
         alert_system.attach(terminal_observer)
+        if parent_widget is not None:
+            alert_system.attach(GuiNotificationObserver(parent_widget))
         return alert_system.check_expiring_subscriptions(days_threshold=5)
 
     def create_review(self, member_id: int, mark: int, text: str) -> bool:
